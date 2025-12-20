@@ -1,0 +1,147 @@
+# ============================================
+# StudyMitra Agentathon - Global .gitignore
+# ============================================
+
+# =====================
+# OS Generated Files
+# =====================
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# =====================
+# IDE / Editor Files
+# =====================
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+*.sublime-workspace
+*.sublime-project
+
+# =====================
+# Python (StudyMitra-Agents)
+# =====================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+.venv/
+pip-log.txt
+pip-delete-this-directory.txt
+.tox/
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
+*.egg-info/
+.installed.cfg
+*.egg
+dist/
+build/
+eggs/
+parts/
+var/
+sdist/
+develop-eggs/
+.eggs/
+*.manifest
+*.spec
+
+# Python environment files
+.env
+.env.local
+*.env
+
+# =====================
+# Flutter/Dart (studymitra)
+# =====================
+.dart_tool/
+.packages
+build/
+*.iml
+*.log
+
+# Flutter/Dart generated files
+.flutter-plugins
+.flutter-plugins-dependencies
+*.g.dart
+*.freezed.dart
+*.mocks.dart
+
+# Dart pub
+.pub-cache/
+.pub/
+pubspec.lock
+
+# =====================
+# Firebase
+# =====================
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+pubsub-debug.log
+.firebaserc
+
+# =====================
+# Build Outputs
+# =====================
+*.apk
+*.aab
+*.ipa
+*.app
+*.exe
+*.dll
+*.dmg
+
+# =====================
+# Miscellaneous
+# =====================
+*.log
+*.tmp
+*.temp
+*.bak
+*.backup
+.cache/
+tmp/
+temp/
+logs/
+
+# =====================
+# Secrets & Credentials
+# =====================
+*.pem
+*.key
+*.p12
+*.keystore
+*.jks
+google-services.json
+GoogleService-Info.plist
+firebase_options.dart
+
+# =====================
+# Node.js (if any)
+# =====================
+node_modules/
+npm-debug.log
+yarn-error.log
+
+# =====================
+# Coverage Reports
+# =====================
+coverage/
+*.lcov

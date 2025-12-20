@@ -1,0 +1,61 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // TEMPORARY RULES FOR TESTING
+    // These allow access without authentication for demo_user
+    // TODO: Replace with secure rules once Firebase Auth is implemented
+    
+    match /users/{userId} {
+      allow read, write: if userId == 'demo_user';
+    }
+    
+    match /study_sessions/{userId}/{document=**} {
+      allow read, write: if userId == 'demo_user';
+    }
+    
+    match /study_time/{userId} {
+      allow read, write: if userId == 'demo_user';
+    }
+    
+    match /streaks/{userId} {
+      allow read, write: if userId == 'demo_user';
+    }
+    
+    match /quiz_history/{userId} {
+      allow read, write: if userId == 'demo_user';
+    }
+    
+    match /quizzes/{userId}/{document=**} {
+      allow read, write: if userId == 'demo_user';
+    }
+    
+    match /moods/{userId}/{document=**} {
+      allow read, write: if userId == 'demo_user';
+    }
+    
+    match /habits/{userId} {
+      allow read, write: if userId == 'demo_user';
+    }
+    
+    match /progress/{userId} {
+      allow read, write: if userId == 'demo_user';
+    }
+    
+    match /study_plans/{userId} {
+      allow read, write: if userId == 'demo_user';
+    }
+    
+    match /revision_plans/{userId}/{document=**} {
+      allow read, write: if userId == 'demo_user';
+    }
+    
+    match /tutor_conversations/{userId}/{document=**} {
+      allow read, write: if userId == 'demo_user';
+    }
+    
+    match /ai_personalities/{userId} {
+      allow read, write: if userId == 'demo_user';
+    }
+  }
+}
