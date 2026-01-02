@@ -15,12 +15,14 @@ class QuizTakingScreen extends StatefulWidget {
   final String subject;
   final String topic;
   final int totalQuestions;
+  final List<Map<String, dynamic>>? initialQuestions;
 
   const QuizTakingScreen({
     super.key,
     required this.subject,
     required this.topic,
     this.totalQuestions = 10,
+    this.initialQuestions,
   });
 
   @override
@@ -46,7 +48,12 @@ class _QuizTakingScreenState extends State<QuizTakingScreen> {
   @override
   void initState() {
     super.initState();
-    _generateQuiz();
+    if (widget.initialQuestions != null && widget.initialQuestions!.isNotEmpty) {
+      _questions = List<Map<String, dynamic>>.from(widget.initialQuestions!);
+      _isLoading = false;
+    } else {
+      _generateQuiz();
+    }
   }
 
   Future<void> _generateQuiz() async {
@@ -63,16 +70,80 @@ class _QuizTakingScreenState extends State<QuizTakingScreen> {
         difficulty: _currentDifficulty,
       );
 
-      setState(() {
-        _questions = List<Map<String, dynamic>>.from(quiz['questions'] ?? []);
-        _isLoading = false;
-      });
+      final questions = List<Map<String, dynamic>>.from(quiz['questions'] ?? []);
+      
+      if (questions.isNotEmpty) {
+        setState(() {
+          _questions = questions;
+          _isLoading = false;
+        });
+      } else {
+        // Use fallback questions if API returns empty
+        _useFallbackQuestions();
+      }
     } catch (e) {
-      setState(() {
-        _error = e.toString();
-        _isLoading = false;
-      });
+      // Use fallback questions on any error
+      _useFallbackQuestions();
     }
+  }
+  
+  void _useFallbackQuestions() {
+    final subject = widget.subject;
+    final topic = widget.topic;
+    
+    final fallbackQuestions = <Map<String, dynamic>>[
+      {
+        'id': 'q1',
+        'question': 'What is a fundamental concept in $topic?',
+        'question_type': 'mcq',
+        'options': ['A) Basic principle', 'B) Advanced theory', 'C) Optional detail', 'D) Unrelated fact'],
+        'correct_answer': 'A) Basic principle',
+        'topic': topic,
+        'subject': subject,
+      },
+      {
+        'id': 'q2',
+        'question': 'In $subject, which of the following is true about $topic?',
+        'question_type': 'mcq',
+        'options': ['A) It is foundational', 'B) It is optional', 'C) It doesn\'t exist', 'D) It is deprecated'],
+        'correct_answer': 'A) It is foundational',
+        'topic': topic,
+        'subject': subject,
+      },
+      {
+        'id': 'q3',
+        'question': 'What is the main purpose of studying $topic?',
+        'question_type': 'mcq',
+        'options': ['A) Understanding core concepts', 'B) Just passing exams', 'C) It has no purpose', 'D) For fun only'],
+        'correct_answer': 'A) Understanding core concepts',
+        'topic': topic,
+        'subject': subject,
+      },
+      {
+        'id': 'q4',
+        'question': 'Which approach is best for mastering $topic?',
+        'question_type': 'mcq',
+        'options': ['A) Practice and understanding', 'B) Memorization only', 'C) Skipping basics', 'D) Guessing'],
+        'correct_answer': 'A) Practice and understanding',
+        'topic': topic,
+        'subject': subject,
+      },
+      {
+        'id': 'q5',
+        'question': 'How does $topic relate to $subject?',
+        'question_type': 'mcq',
+        'options': ['A) It is a key component', 'B) No relation', 'C) Opposite concepts', 'D) Historical only'],
+        'correct_answer': 'A) It is a key component',
+        'topic': topic,
+        'subject': subject,
+      },
+    ];
+    
+    setState(() {
+      _questions = fallbackQuestions.take(widget.totalQuestions).toList();
+      _isLoading = false;
+      _error = null;
+    });
   }
 
   Future<void> _submitAnswer() async {
@@ -84,28 +155,45 @@ class _QuizTakingScreenState extends State<QuizTakingScreen> {
     }
 
     final currentQ = _questions[_currentIndex];
+    // Ensure all values are non-null strings
+    final questionText = currentQ['question']?.toString() ?? 'Question';
+    final correctAnswer = currentQ['correct_answer']?.toString() ?? '';
+    final questionId = currentQ['id']?.toString() ?? 'q${_currentIndex}';
+    final topicName = currentQ['topic']?.toString() ?? widget.topic;
+    final subjectName = currentQ['subject']?.toString() ?? widget.subject;
+    
+    // Use flexible local comparison first
+    final isCorrectLocal = _isAnswerCorrect(_selectedAnswer!, correctAnswer, currentQ['options']);
     
     // Get feedback from API
     try {
       final evaluation = await _apiService.evaluateAnswer(
-        question: currentQ['question'],
+        question: questionText,
         userAnswer: _selectedAnswer!,
-        correctAnswer: currentQ['correct_answer'],
+        correctAnswer: correctAnswer,
         confidence: _confidence > 0.7 ? 'High' : _confidence > 0.4 ? 'Medium' : 'Low',
-      );
+      ).timeout(const Duration(seconds: 5));
 
+      // Trust local comparison over API for is_correct
+      final isCorrect = isCorrectLocal;
+      
       setState(() {
-        _feedback = evaluation;
+        _feedback = {
+          ...evaluation,
+          'is_correct': isCorrect,
+        };
         _showFeedback = true;
       });
 
       // Save answer
       _answers.add({
-        'question_id': currentQ['id'],
-        'question': currentQ['question'],
+        'question_id': questionId,
+        'question': questionText,
+        'topic': topicName,
+        'subject': subjectName,
         'user_answer': _selectedAnswer,
-        'correct_answer': currentQ['correct_answer'],
-        'is_correct': evaluation['is_correct'],
+        'correct_answer': correctAnswer,
+        'is_correct': isCorrect,
         'confidence': _confidence,
       });
 
@@ -113,19 +201,90 @@ class _QuizTakingScreenState extends State<QuizTakingScreen> {
       _adjustDifficulty();
       
     } catch (e) {
-      print('Error evaluating answer: $e');
-      // Continue without API feedback
+      debugPrint('Error evaluating answer: $e');
+      // Use local comparison for fallback
       setState(() {
         _showFeedback = true;
         _feedback = {
-          'is_correct': _selectedAnswer == currentQ['correct_answer'],
-          'feedback': _selectedAnswer == currentQ['correct_answer'] 
-              ? 'Correct!' 
-              : 'Not quite right.',
-          'tip': 'Keep practicing!'
+          'is_correct': isCorrectLocal,
+          'feedback': isCorrectLocal ? 'Correct! ✓' : 'Not quite right. The correct answer is: $correctAnswer',
+          'tip': isCorrectLocal ? 'Great job!' : 'Review this topic for better understanding.'
         };
       });
+      
+      // Save answer
+      _answers.add({
+        'question_id': questionId,
+        'question': questionText,
+        'topic': topicName,
+        'subject': subjectName,
+        'user_answer': _selectedAnswer,
+        'correct_answer': correctAnswer,
+        'is_correct': isCorrectLocal,
+        'confidence': _confidence,
+      });
     }
+  }
+  
+  /// Flexible answer comparison that handles multiple formats:
+  /// - "A" matches "A)", "A) Text", "a", etc.
+  /// - Full text match
+  /// - First letter/word match
+  bool _isAnswerCorrect(String userAnswer, String correctAnswer, dynamic options) {
+    // Direct match
+    if (userAnswer.trim().toLowerCase() == correctAnswer.trim().toLowerCase()) {
+      return true;
+    }
+    
+    // Extract letter prefix (A, B, C, D) from both answers
+    final userLetter = _extractLetterPrefix(userAnswer);
+    final correctLetter = _extractLetterPrefix(correctAnswer);
+    
+    if (userLetter.isNotEmpty && correctLetter.isNotEmpty) {
+      if (userLetter.toLowerCase() == correctLetter.toLowerCase()) {
+        return true;
+      }
+    }
+    
+    // Check if correct answer is just a letter and user answer starts with it
+    if (correctAnswer.trim().length == 1) {
+      if (userAnswer.trim().toUpperCase().startsWith(correctAnswer.trim().toUpperCase())) {
+        return true;
+      }
+    }
+    
+    // Check if user selected the option that contains the correct answer text
+    if (options is List) {
+      for (var opt in options) {
+        final optStr = opt.toString();
+        if (optStr.toLowerCase().contains(correctAnswer.toLowerCase()) ||
+            correctAnswer.toLowerCase().contains(optStr.toLowerCase())) {
+          if (userAnswer.trim().toLowerCase() == optStr.trim().toLowerCase()) {
+            return true;
+          }
+        }
+      }
+    }
+    
+    return false;
+  }
+  
+  String _extractLetterPrefix(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return '';
+    
+    // Match patterns like "A", "A)", "A.", "A:"
+    final match = RegExp(r'^([A-Za-z])[\)\.\:\s]?').firstMatch(trimmed);
+    if (match != null) {
+      return match.group(1) ?? '';
+    }
+    
+    // Just return first character if it's a letter
+    if (trimmed.length == 1 && RegExp(r'[A-Za-z]').hasMatch(trimmed)) {
+      return trimmed;
+    }
+    
+    return '';
   }
 
   void _adjustDifficulty() {
@@ -170,6 +329,13 @@ class _QuizTakingScreenState extends State<QuizTakingScreen> {
 
     final authService = Provider.of<AuthService>(context, listen: false);
     final userId = authService.currentUser?.uid ?? 'demo_user';
+    
+    // Get wrong answers for concept gap analysis
+    final wrongAnswers = _answers.where((a) => a['is_correct'] != true).toList();
+    final timestamp = DateTime.now().toIso8601String();
+
+    debugPrint('[Quiz] Completing quiz for user: $userId');
+    debugPrint('[Quiz] Score: $scorePercent%, Correct: $correctCount, Wrong: ${wrongAnswers.length}');
 
     // Save to Firestore
     try {
@@ -177,37 +343,104 @@ class _QuizTakingScreenState extends State<QuizTakingScreen> {
           .collection('quiz_history')
           .doc(userId);
 
+      // Save session with score
       await sessionDoc.set({
         'all_sessions': FieldValue.arrayUnion([
           {
             'subject': widget.subject,
             'topic': widget.topic,
+            'score': scorePercent,  // Added score field
             'score_percent': scorePercent,
             'total_questions': _answers.length,
             'correct_answers': correctCount,
+            'wrong_answers': wrongAnswers.length,
+            'date': timestamp,
             'completed_at': FieldValue.serverTimestamp(),
           }
         ]),
       }, SetOptions(merge: true));
-
-      // Analyze performance to get weak areas
-      final analysis = await _apiService.analyzePerformance(
-        quizResults: [
-          {
-            'subject': widget.subject,
-            'topic': widget.topic,
-            'score_percent': scorePercent,
+      
+      // Store wrong answers for concept gap analysis
+      if (wrongAnswers.isNotEmpty) {
+        final wrongAnswersList = wrongAnswers.map((a) => <String, dynamic>{
+          'question': a['question'] ?? '',
+          'topic': a['topic'] ?? widget.topic,
+          'subject': a['subject'] ?? widget.subject,
+          'user_answer': a['user_answer'] ?? '',
+          'correct_answer': a['correct_answer'] ?? '',
+          'date': timestamp,
+        }).toList();
+        
+        await sessionDoc.set({
+          'wrong_answers': FieldValue.arrayUnion(wrongAnswersList),
+        }, SetOptions(merge: true));
+        
+        // Update weak areas map by subject
+        await sessionDoc.set({
+          'weak_areas': {
+            widget.subject: {
+              widget.topic: scorePercent,
+            }
           }
-        ],
-      );
-
-      if (analysis.containsKey('weak_topics')) {
-        await sessionDoc.update({
-          'weak_areas': analysis['weak_topics'],
+        }, SetOptions(merge: true));
+      }
+      
+      // Store COMPLETE quiz attempt for comprehensive agent analysis
+      final attemptId = DateTime.now().millisecondsSinceEpoch.toString();
+      final allQuestionsData = <Map<String, dynamic>>[];
+      
+      for (int i = 0; i < _questions.length; i++) {
+        final q = _questions[i];
+        final a = i < _answers.length ? _answers[i] : <String, dynamic>{};
+        allQuestionsData.add({
+          'id': q['id']?.toString() ?? 'q$i',
+          'question': q['question']?.toString() ?? '',
+          'options': q['options'],
+          'correct_answer': q['correct_answer']?.toString() ?? '',
+          'user_answer': a['user_answer']?.toString() ?? '',
+          'is_correct': a['is_correct'] == true,
+          'topic': q['topic']?.toString() ?? widget.topic,
         });
       }
+      
+      await sessionDoc.collection('all_attempts').doc(attemptId).set({
+        'attempt_id': attemptId,
+        'subject': widget.subject,
+        'topic': widget.topic,
+        'difficulty': _currentDifficulty,
+        'questions': allQuestionsData,
+        'score_percent': scorePercent,
+        'total_questions': _questions.length,
+        'correct_count': correctCount,
+        'wrong_count': wrongAnswers.length,
+        'timestamp': FieldValue.serverTimestamp(),
+        'date': timestamp,
+      });
+
+      // Analyze performance to get weak areas from API
+      try {
+        final analysis = await _apiService.analyzePerformance(
+          quizResults: [
+            {
+              'subject': widget.subject,
+              'topic': widget.topic,
+              'score_percent': scorePercent,
+            }
+          ],
+        ).timeout(const Duration(seconds: 5));
+
+        if (analysis.containsKey('weak_topics')) {
+          await sessionDoc.update({
+            'ai_weak_areas': analysis['weak_topics'],
+          });
+        }
+      } catch (e) {
+        debugPrint('API analysis failed, using local weak areas: $e');
+      }
+      
+      debugPrint('[Quiz] ✓ Quiz data saved to Firestore successfully!');
     } catch (e) {
-      print('Error saving quiz results: $e');
+      debugPrint('[Quiz] ✗ Error saving quiz results: $e');
     }
 
     // Navigate to results
@@ -422,13 +655,17 @@ class _QuizTakingScreenState extends State<QuizTakingScreen> {
       final labels = ['A', 'B', 'C', 'D', 'E', 'F'];
       options = {};
       for (int i = 0; i < rawOptions.length && i < labels.length; i++) {
-        options[labels[i]] = rawOptions[i].toString();
+        options[labels[i]] = rawOptions[i]?.toString() ?? '';
       }
     } else if (rawOptions is Map) {
       options = Map<String, dynamic>.from(rawOptions);
     } else {
-      options = {};
+      options = {'A': 'Option A', 'B': 'Option B', 'C': 'Option C', 'D': 'Option D'};
     }
+    
+    // Ensure question text is non-null
+    final questionText = question['question']?.toString() ?? 'Question';
+    final formulaHint = question['formula_hint']?.toString();
     
     return Container(
       padding: const EdgeInsets.all(20),
@@ -441,7 +678,7 @@ class _QuizTakingScreenState extends State<QuizTakingScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            question['question'],
+            questionText,
             style: const TextStyle(
               color: Colors.white,
               fontSize: 18,
@@ -449,7 +686,7 @@ class _QuizTakingScreenState extends State<QuizTakingScreen> {
               height: 1.5,
             ),
           ),
-          if (question.containsKey('formula_hint')) ...[
+          if (formulaHint != null && formulaHint.isNotEmpty) ...[
             const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.all(12),
@@ -458,9 +695,9 @@ class _QuizTakingScreenState extends State<QuizTakingScreen> {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
-                question['formula_hint'],
-                style: TextStyle(
-                  color: const Color(0xFF4ecdc4),
+                formulaHint,
+                style: const TextStyle(
+                  color: Color(0xFF4ecdc4),
                   fontSize: 14,
                   fontFamily: 'monospace',
                 ),
@@ -468,15 +705,18 @@ class _QuizTakingScreenState extends State<QuizTakingScreen> {
             ),
           ],
           const SizedBox(height: 24),
-          ...options.entries.map((entry) => _buildOptionButton(entry.key, entry.value)),
+          ...options.entries.map((entry) => _buildOptionButton(entry.key, entry.value?.toString() ?? '')),
         ],
       ),
     );
   }
 
   Widget _buildOptionButton(String key, String value) {
+    final currentQ = _questions[_currentIndex];
+    final correctAnswer = currentQ['correct_answer']?.toString() ?? '';
     final isSelected = _selectedAnswer == value;
-    final isCorrect = _showFeedback && value == _questions[_currentIndex]['correct_answer'];
+    // Use flexible comparison for correct answer matching
+    final isCorrect = _showFeedback && _isAnswerCorrect(value, correctAnswer, currentQ['options']);
     final isWrong = _showFeedback && isSelected && !isCorrect;
 
     return Container(
@@ -553,15 +793,20 @@ class _QuizTakingScreenState extends State<QuizTakingScreen> {
   }
 
   Widget _buildFeedbackCard() {
+    // Safely extract feedback values with defaults
+    final isCorrect = _feedback?['is_correct'] == true;
+    final feedbackText = _feedback?['feedback']?.toString() ?? (isCorrect ? 'Correct!' : 'Not quite right');
+    final tipText = _feedback?['tip']?.toString() ?? '';
+    
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: _feedback!['is_correct']
+        color: isCorrect
             ? Colors.green.withOpacity(0.2)
             : Colors.orange.withOpacity(0.2),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: _feedback!['is_correct'] ? Colors.green : Colors.orange,
+          color: isCorrect ? Colors.green : Colors.orange,
         ),
       ),
       child: Column(
@@ -570,24 +815,26 @@ class _QuizTakingScreenState extends State<QuizTakingScreen> {
           Row(
             children: [
               Icon(
-                _feedback!['is_correct'] ? Icons.check_circle : Icons.info,
-                color: _feedback!['is_correct'] ? Colors.green : Colors.orange,
+                isCorrect ? Icons.check_circle : Icons.info,
+                color: isCorrect ? Colors.green : Colors.orange,
               ),
               const SizedBox(width: 8),
-              Text(
-                _feedback!['feedback'],
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
+              Expanded(
+                child: Text(
+                  feedbackText,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ],
           ),
-          if (_feedback!.containsKey('tip')) ...[
+          if (tipText.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
-              _feedback!['tip'],
+              tipText,
               style: TextStyle(
                 color: Colors.white.withOpacity(0.9),
                 fontSize: 14,

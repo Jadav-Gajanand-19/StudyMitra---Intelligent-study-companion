@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'dart:math' as math;
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../home/dashboard_screen.dart';
+import 'onboarding_screen.dart';
 
 /// Animated Welcome Onboarding Screens
 /// 
@@ -51,21 +54,53 @@ class _WelcomeOnboardingScreenState extends State<WelcomeOnboardingScreen>
         curve: Curves.easeInOut,
       );
     } else {
-      // Go directly to main app - no onboarding barriers!
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => const DashboardScreen(),
-        ),
-      );
+      _completeOnboarding();
     }
   }
 
   void _skip() {
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) => const DashboardScreen(),
-      ),
-    );
+    _completeOnboarding();
+  }
+  
+  Future<void> _completeOnboarding() async {
+    final auth = FirebaseAuth.instance;
+    final userId = auth.currentUser?.uid;
+    final userName = auth.currentUser?.displayName ?? 'User';
+    final userEmail = auth.currentUser?.email ?? '';
+    
+    // Check if user has already selected an exam
+    bool hasSelectedExam = false;
+    try {
+      if (userId != null) {
+        final userDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(userId)
+            .get();
+        hasSelectedExam = userDoc.exists && userDoc.data()?['examType'] != null;
+      }
+    } catch (e) {
+      debugPrint('Error checking exam selection: $e');
+    }
+    
+    if (mounted) {
+      if (hasSelectedExam) {
+        // Already has exam selected, go to dashboard
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const DashboardScreen()),
+        );
+      } else {
+        // New user, go to exam selection
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => OnboardingScreen(
+              userId: userId ?? '',
+              userName: userName,
+              userEmail: userEmail,
+            ),
+          ),
+        );
+      }
+    }
   }
 
   @override

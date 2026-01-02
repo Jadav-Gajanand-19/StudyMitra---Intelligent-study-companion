@@ -69,15 +69,19 @@ class _ProactiveRecommendationsWidgetState extends State<ProactiveRecommendation
         final weakTopics = (data?['weak_topics'] as List?)?.cast<String>() ?? [];
         
         if (weakTopics.isNotEmpty) {
+          // Shuffle to show different topic each refresh
+          final shuffledTopics = List<String>.from(weakTopics)..shuffle();
+          final selectedTopic = shuffledTopics.first;
+          
           recommendations.add(Recommendation(
             type: RecommendationType.revision,
             title: 'Strengthen Weak Areas',
-            description: 'Focus on ${weakTopics.first} - it needs more practice.',
+            description: 'Focus on $selectedTopic - it needs more practice.',
             actionLabel: 'Start Revision',
             priority: 2,
             icon: Icons.psychology,
             color: const Color(0xFFffd93d),
-            metadata: {'topic': weakTopics.first},
+            metadata: {'topic': selectedTopic},
           ));
         }
       }
@@ -152,20 +156,56 @@ class _ProactiveRecommendationsWidgetState extends State<ProactiveRecommendation
         }
       }
 
-      // Sort by priority
+      // Sort by priority, then shuffle items with same priority for variety
       recommendations.sort((a, b) => a.priority.compareTo(b.priority));
 
-      // Default recommendation if none found
+      // Default recommendations pool if none found
       if (recommendations.isEmpty) {
-        recommendations.add(Recommendation(
-          type: RecommendationType.study,
-          title: 'Ready to Learn?',
-          description: 'Start a focused study session with the Pomodoro timer.',
-          actionLabel: 'Start Timer',
-          priority: 5,
-          icon: Icons.timer,
-          color: const Color(0xFF4ecdc4),
-        ));
+        final defaultRecs = [
+          Recommendation(
+            type: RecommendationType.study,
+            title: 'Ready to Learn?',
+            description: 'Start a focused study session with the Pomodoro timer.',
+            actionLabel: 'Start Timer',
+            priority: 5,
+            icon: Icons.timer,
+            color: const Color(0xFF4ecdc4),
+          ),
+          Recommendation(
+            type: RecommendationType.study,
+            title: 'Explore New Topics',
+            description: 'Expand your knowledge by exploring a new subject.',
+            actionLabel: 'Explore',
+            priority: 5,
+            icon: Icons.explore,
+            color: const Color(0xFF667eea),
+          ),
+          Recommendation(
+            type: RecommendationType.study,
+            title: 'Take a Quick Quiz',
+            description: 'Test your understanding with an AI-generated quiz.',
+            actionLabel: 'Start Quiz',
+            priority: 5,
+            icon: Icons.quiz,
+            color: const Color(0xFFffd93d),
+          ),
+          Recommendation(
+            type: RecommendationType.study,
+            title: 'Ask AI Tutor',
+            description: 'Get instant help from your personal AI tutor.',
+            actionLabel: 'Ask Now',
+            priority: 5,
+            icon: Icons.school,
+            color: const Color(0xFF764ba2),
+          ),
+        ];
+        defaultRecs.shuffle();
+        recommendations.addAll(defaultRecs.take(2));
+      }
+
+      // Shuffle recommendations with same priority for variety on refresh
+      if (recommendations.length > 3) {
+        recommendations.shuffle();
       }
 
       if (mounted) {

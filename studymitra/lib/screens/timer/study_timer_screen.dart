@@ -214,14 +214,61 @@ class _StudyTimerScreenState extends State<StudyTimerScreen> {
         'last_session': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
 
-      // Update streak
-      await FirebaseFirestore.instance
+      // Update streak with proper increment logic
+      final today = DateTime.now();
+      final dateKey = '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+      
+      // Get current streak data
+      final streakDoc = await FirebaseFirestore.instance
           .collection('streaks')
           .doc(userId)
-          .set({
-        'last_study': FieldValue.serverTimestamp(),
-        'current_streak': FieldValue.increment(0), // Will be updated by backend
-      }, SetOptions(merge: true));
+          .get();
+      
+      final data = streakDoc.data() ?? {};
+      final calendar = Map<String, dynamic>.from(data['calendar'] ?? {});
+      final lastStudy = (data['last_study'] as Timestamp?)?.toDate();
+      int currentStreak = data['current_streak'] ?? 0;
+      
+      // Only update streak if not already studied today
+      if (calendar[dateKey] != true) {
+        // Check if continuing streak (studied yesterday) or starting fresh
+        if (lastStudy != null) {
+          final yesterday = today.subtract(const Duration(days: 1));
+          final yesterdayKey = '${yesterday.year}-${yesterday.month.toString().padLeft(2, '0')}-${yesterday.day.toString().padLeft(2, '0')}';
+          
+          if (calendar[yesterdayKey] == true) {
+            // Studied yesterday - continue streak
+            currentStreak += 1;
+          } else {
+            // Broke streak - reset to 1
+            currentStreak = 1;
+          }
+        } else {
+          // First time studying
+          currentStreak = 1;
+        }
+        
+        // Mark today in calendar
+        calendar[dateKey] = true;
+        
+        // Save to Firestore
+        await FirebaseFirestore.instance
+            .collection('streaks')
+            .doc(userId)
+            .set({
+          'current_streak': currentStreak,
+          'last_study': FieldValue.serverTimestamp(),
+          'calendar': calendar,
+        }, SetOptions(merge: true));
+      } else {
+        // Already studied today - just update last_study timestamp
+        await FirebaseFirestore.instance
+            .collection('streaks')
+            .doc(userId)
+            .set({
+          'last_study': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
 
       // Submit reflection to AI agent if there are notes
       if (_notesController.text.isNotEmpty) {

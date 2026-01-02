@@ -284,6 +284,8 @@ class _DoubtManagerScreenState extends State<DoubtManagerScreen> {
     final subject = doubt['subject'] ?? 'General';
     final text = doubt['text'] ?? '';
     final color = _getSubjectColor(subject);
+    final solution = doubt['solution'] as String?;
+    final isSolving = doubt['is_solving'] == true;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -329,9 +331,111 @@ class _DoubtManagerScreenState extends State<DoubtManagerScreen> {
           ),
           const SizedBox(height: 8),
           Text(text, style: const TextStyle(color: Colors.white, fontSize: 15)),
+          const SizedBox(height: 12),
+          
+          // Solve Doubt Button and Solution Display
+          if (solution == null && !isSolving)
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () => _solveDoubt(userId, doubt, index, allDoubts),
+                icon: const Icon(Icons.lightbulb_outline, size: 18),
+                label: const Text('Solve Doubt'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF4ecdc4),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ),
+          
+          if (isSolving)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 20, height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF4ecdc4)),
+                  ),
+                  SizedBox(width: 12),
+                  Text('AI is solving...', style: TextStyle(color: Color(0xFF4ecdc4))),
+                ],
+              ),
+            ),
+          
+          if (solution != null) ...[
+            Container(
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFF4ecdc4).withOpacity(0.1),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFF4ecdc4).withOpacity(0.3)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.check_circle, color: Color(0xFF4ecdc4), size: 18),
+                      SizedBox(width: 6),
+                      Text('AI Solution', style: TextStyle(color: Color(0xFF4ecdc4), fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(solution, style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.5)),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  /// Solve a doubt using AI Tutor API
+  Future<void> _solveDoubt(String userId, Map<String, dynamic> doubt, int index, List<Map<String, dynamic>> allDoubts) async {
+    final text = doubt['text'] ?? '';
+    final subject = doubt['subject'] ?? 'General';
+    
+    // Set solving state
+    final updatedDoubts = List<Map<String, dynamic>>.from(allDoubts);
+    updatedDoubts[index]['is_solving'] = true;
+    await FirebaseFirestore.instance.collection('doubts').doc(userId).update({'doubts': updatedDoubts});
+    
+    try {
+      // Call AI Tutor API
+      final response = await _apiService.askTutor(
+        question: text,
+        context: 'Subject: $subject. Please provide a clear and concise explanation.',
+        userId: userId,
+      );
+      
+      String solution = 'Unable to solve this doubt. Please try again.';
+      if (response['success'] == true) {
+        solution = response['answer'] ?? 
+                   response['explanation'] ?? 
+                   response['data']?['explanation'] ?? 
+                   'Solution generated successfully.';
+      } else {
+        solution = response['error'] ?? 'An error occurred.';
+      }
+      
+      // Update with solution
+      updatedDoubts[index]['solution'] = solution;
+      updatedDoubts[index]['is_solving'] = false;
+      updatedDoubts[index]['solved_at'] = DateTime.now().toIso8601String();
+      await FirebaseFirestore.instance.collection('doubts').doc(userId).update({'doubts': updatedDoubts});
+      
+    } catch (e) {
+      // Handle error
+      updatedDoubts[index]['is_solving'] = false;
+      updatedDoubts[index]['solution'] = 'Error: $e';
+      await FirebaseFirestore.instance.collection('doubts').doc(userId).update({'doubts': updatedDoubts});
+    }
   }
 
   Widget _buildConsolidatedView() {
@@ -395,13 +499,76 @@ class _DoubtManagerScreenState extends State<DoubtManagerScreen> {
     setState(() => _isConsolidating = true);
 
     try {
-      final response = await _apiService.consolidateDoubts(userId: userId);
+      // First, get existing doubts from Firestore
+      final doubtsDoc = await FirebaseFirestore.instance
+          .collection('doubts')
+          .doc(userId)
+          .get();
+          
+      final doubts = (doubtsDoc.data()?['doubts'] as List<dynamic>?)
+          ?.cast<Map<String, dynamic>>()
+          ?.where((d) => d['resolved'] != true)
+          .toList() ?? [];
+      
+      if (doubts.isEmpty) {
+        if (mounted) {
+          setState(() {
+            _consolidatedDoubts = {'message': 'No doubts to consolidate. Add some questions first!'};
+            _isConsolidating = false;
+          });
+        }
+        return;
+      }
+      
+      // Try API with timeout
+      try {
+        final response = await _apiService.consolidateDoubts(userId: userId)
+            .timeout(const Duration(seconds: 10));
+        
+        if (response['success'] == true && response['clusters'] != null) {
+          if (mounted) {
+            setState(() {
+              _consolidatedDoubts = response;
+              _isConsolidating = false;
+            });
+          }
+          return;
+        }
+      } catch (e) {
+        debugPrint('API consolidation failed: $e');
+      }
+      
+      // Fallback: Group doubts by subject locally
+      final Map<String, List<Map<String, dynamic>>> grouped = {};
+      for (var doubt in doubts) {
+        final subject = doubt['subject'] ?? 'General';
+        grouped.putIfAbsent(subject, () => []);
+        grouped[subject]!.add(doubt);
+      }
+      
+      final clusters = grouped.entries.map((e) => {
+        'topic': '${e.key} Questions',
+        'subject': e.key,
+        'doubts': e.value.map((d) => d['text']).toList(),
+        'suggestion': 'Review ${e.key} fundamentals to address these ${e.value.length} questions.',
+      }).toList();
       
       if (mounted) {
         setState(() {
-          _consolidatedDoubts = response;
+          _consolidatedDoubts = {
+            'success': true,
+            'message': 'Grouped ${doubts.length} doubts into ${clusters.length} topics',
+            'clusters': clusters,
+          };
           _isConsolidating = false;
         });
+        
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('✓ Consolidated ${doubts.length} doubts into ${clusters.length} topics'),
+            backgroundColor: const Color(0xFF4ecdc4),
+          ),
+        );
       }
     } catch (e) {
       if (mounted) {

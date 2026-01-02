@@ -6,9 +6,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'firebase_options.dart';
 import 'services/auth_service.dart';
+import 'services/ai/json_manager.dart';
+import 'services/ai/firebase_sync_service.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/home/dashboard_screen.dart';
 import 'screens/onboarding/onboarding_screen.dart';
+import 'screens/onboarding/welcome_onboarding_screen.dart';
 import 'screens/splash/animated_splash_screen.dart';
 
 void main() async {
@@ -19,6 +22,9 @@ void main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+  
+  // Initialize AI Layer (JsonManager)
+  await JsonManager().load();
   
   // Run app
   runApp(const StudyMitraApp());
@@ -119,7 +125,7 @@ class _StudyMitraAppState extends State<StudyMitraApp> {
                 builder: (context, authService, _) {
                   // Show dashboard if authenticated, otherwise login
                   if (authService.isAuthenticated) {
-                    // Check if user has completed onboarding
+                    // Check if user has completed onboarding (has exam selected)
                     return FutureBuilder<DocumentSnapshot>(
                       future: FirebaseFirestore.instance
                           .collection('users')
@@ -133,16 +139,18 @@ class _StudyMitraAppState extends State<StudyMitraApp> {
                           );
                         }
 
-                        // If user profile doesn't exist, show onboarding
-                        if (!snapshot.hasData || !snapshot.data!.exists) {
-                          return OnboardingScreen(
-                            userId: authService.userId ?? '',
-                            userName: authService.userName ?? 'Student',
-                            userEmail: authService.userEmail ?? '',
-                          );
+                        // If user hasn't selected an exam, show the 4 feature onboarding screens first
+                        final hasExam = snapshot.hasData && 
+                            snapshot.data!.exists && 
+                            (snapshot.data!.data() as Map<String, dynamic>?)?.containsKey('examType') == true;
+                        
+                        if (!hasExam) {
+                          // New user - show 4 feature pages first
+                          return const WelcomeOnboardingScreen();
                         }
 
-                        // User profile exists, go to dashboard
+                        // User has exam selected, initialize AI sync and go to dashboard
+                        FirebaseSyncService().initialize(authService.userId!);
                         return const DashboardScreen();
                       },
                     );

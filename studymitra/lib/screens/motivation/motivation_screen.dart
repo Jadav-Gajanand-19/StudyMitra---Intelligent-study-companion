@@ -3,6 +3,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
+import '../../services/streak_service.dart';
+import '../../widgets/streak_heatmap.dart';
 
 /// Motivation & Habits Screen - Dynamic version
 /// 
@@ -46,24 +48,28 @@ class _MotivationScreenState extends State<MotivationScreen> {
                 _buildHeader(),
                 const SizedBox(height: 24),
                 
-                // Streak Card
+                // Streak Card - LeetCode-style Heatmap
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: StreamBuilder<DocumentSnapshot>(
-                    stream: FirebaseFirestore.instance
-                        .collection('streaks')
-                        .doc(userId)
-                        .snapshots(),
+                  child: StreamBuilder<StreakData>(
+                    stream: StreakService().streamStreakData(userId),
                     builder: (context, snapshot) {
                       if (!snapshot.hasData) {
                         return _buildStreakCardLoading();
                       }
                       
-                      final data = snapshot.data?.data() as Map<String, dynamic>?;
-                      final streak = data?['current_streak'] ?? 0;
-                      final calendar = data?['calendar'] as Map<String, dynamic>? ?? {};
+                      final streakData = snapshot.data!;
+                      final heatmapDays = StreakService().generateHeatmapData(
+                        calendar: streakData.calendar,
+                        monthsBack: 6,
+                      );
                       
-                      return _buildStreakCard(streak, calendar);
+                      return StreakHeatmap(
+                        days: heatmapDays,
+                        currentStreak: streakData.currentStreak,
+                        longestStreak: streakData.longestStreak,
+                        totalActiveDays: streakData.totalActiveDays,
+                      );
                     },
                   ),
                 ),
@@ -298,34 +304,45 @@ class _MotivationScreenState extends State<MotivationScreen> {
                     _loadingFeedback = true;
                   });
                   
-                  // Get AI feedback
-                  final streakDoc = await FirebaseFirestore.instance
-                      .collection('streaks')
-                      .doc(userId)
-                      .get();
-                  final streak = streakDoc.data()?['current_streak'] ?? 0;
-                  
-                  final feedback = await _apiService.getMoodFeedback(
-                    userId: userId,
-                    mood: mood['label'] as String,
-                    streak: streak,
-                  );
-                  
-                  // Save mood to Firestore
-                  await FirebaseFirestore.instance
-                      .collection('moods')
-                      .doc(userId)
-                      .collection('history')
-                      .add({
-                    'mood': mood['label'],
-                    'timestamp': FieldValue.serverTimestamp(),
-                    'ai_feedback': feedback['message'],
-                  });
-                  
-                  setState(() {
-                    _moodFeedback = feedback;
-                    _loadingFeedback = false;
-                  });
+                  try {
+                    // Get AI feedback
+                    final streakDoc = await FirebaseFirestore.instance
+                        .collection('streaks')
+                        .doc(userId)
+                        .get();
+                    final streak = streakDoc.data()?['current_streak'] ?? 0;
+                    
+                    final feedback = await _apiService.getMoodFeedback(
+                      userId: userId,
+                      mood: mood['label'] as String,
+                      streak: streak,
+                    );
+                    
+                    // Check if we got valid feedback
+                    if (feedback['success'] == true && feedback['message'] != null) {
+                      // Save mood to Firestore
+                      await FirebaseFirestore.instance
+                          .collection('moods')
+                          .doc(userId)
+                          .collection('history')
+                          .add({
+                        'mood': mood['label'],
+                        'timestamp': FieldValue.serverTimestamp(),
+                        'ai_feedback': feedback['message'],
+                      });
+                      
+                      setState(() {
+                        _moodFeedback = feedback;
+                        _loadingFeedback = false;
+                      });
+                    } else {
+                      // Use fallback feedback
+                      _useFallbackFeedback(mood['label'] as String, userId);
+                    }
+                  } catch (e) {
+                    // Use fallback feedback on error
+                    _useFallbackFeedback(mood['label'] as String, userId);
+                  }
                 },
                 child: Container(
                   width: 70,
@@ -554,22 +571,29 @@ class _MotivationScreenState extends State<MotivationScreen> {
         children: [
           GestureDetector(
             onTap: () async {
-              // Toggle completion
-              await FirebaseFirestore.instance
-                  .collection('habits')
-                  .doc(userId)
-                  .update({
-                'daily_rituals': FieldValue.arrayRemove([ritual]),
+              // Toggle completion locally first for immediate UI feedback
+              setState(() {
+                ritual['completed'] = !completed;
               });
               
-              ritual['completed'] = !completed;
+              // Show feedback
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(!completed ? '✅ ${ritual['title']} completed!' : '↩️ Unmarked'),
+                  duration: const Duration(seconds: 1),
+                  backgroundColor: !completed ? const Color(0xFF4ecdc4) : Colors.grey,
+                ),
+              );
               
-              await FirebaseFirestore.instance
-                  .collection('habits')
-                  .doc(userId)
-                  .update({
-                'daily_rituals': FieldValue.arrayUnion([ritual]),
-              });
+              try {
+                final docRef = FirebaseFirestore.instance.collection('habits').doc(userId);
+                await docRef.set({
+                  'daily_rituals': FieldValue.arrayUnion([ritual]),
+                  'updated_at': FieldValue.serverTimestamp(),
+                }, SetOptions(merge: true));
+              } catch (e) {
+                debugPrint('Ritual update error: $e');
+              }
             },
             child: Container(
               width: 24,
@@ -628,7 +652,47 @@ class _MotivationScreenState extends State<MotivationScreen> {
     return SizedBox(
       width: double.infinity,
       child: ElevatedButton(
-        onPressed: () {},
+        onPressed: () {
+          showModalBottomSheet(
+            context: context,
+            backgroundColor: const Color(0xFF1a1a2e),
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            ),
+            builder: (context) => Container(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '🧘 Guided Focus Session',
+                    style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Choose your focus duration:',
+                    style: TextStyle(color: Colors.white70, fontSize: 14),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      _buildFocusDurationOption(context, 15, '☕'),
+                      _buildFocusDurationOption(context, 25, '🎯'),
+                      _buildFocusDurationOption(context, 45, '🔥'),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                  const Text(
+                    '💡 Tip: The Pomodoro technique (25 mins) is scientifically proven to boost focus!',
+                    style: TextStyle(color: Colors.white54, fontSize: 12, fontStyle: FontStyle.italic),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
         style: ElevatedButton.styleFrom(
           backgroundColor: const Color(0xFF667eea),
           padding: const EdgeInsets.symmetric(vertical: 18),
@@ -642,6 +706,41 @@ class _MotivationScreenState extends State<MotivationScreen> {
             Text(
               'Start Guided Focus Session',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+  
+  Widget _buildFocusDurationOption(BuildContext context, int minutes, String emoji) {
+    return GestureDetector(
+      onTap: () {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('$emoji Starting $minutes minute focus session...'),
+            backgroundColor: const Color(0xFF667eea),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+        // TODO: Navigate to actual timer screen when implemented
+      },
+      child: Container(
+        width: 80,
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withOpacity(0.2)),
+        ),
+        child: Column(
+          children: [
+            Text(emoji, style: const TextStyle(fontSize: 24)),
+            const SizedBox(height: 8),
+            Text(
+              '$minutes min',
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
             ),
           ],
         ),
@@ -681,6 +780,52 @@ class _MotivationScreenState extends State<MotivationScreen> {
       ),
       child: const Center(child: CircularProgressIndicator(color: Color(0xFF667eea))),
     );
+  }
+  void _useFallbackFeedback(String mood, String userId) {
+    final fallbackMessages = {
+      'Calm': {
+        'emoji': '😌',
+        'message': 'Great to hear you\'re feeling calm! This is the perfect mindset for focused learning. Keep up the positive energy!',
+        'tip': 'Try tackling a challenging topic while you\'re in this focused state.',
+      },
+      'Motivated': {
+        'emoji': '🔥',
+        'message': 'You\'re on fire! Channel this motivation into your studies and you\'ll achieve great things today!',
+        'tip': 'Set ambitious goals for today\'s study session.',
+      },
+      'Anxious': {
+        'emoji': '💙',
+        'message': 'It\'s okay to feel anxious sometimes. Take a deep breath. Remember, every small step counts towards your goals.',
+        'tip': 'Start with an easy topic to build confidence, then gradually increase difficulty.',
+      },
+      'Stressed': {
+        'emoji': '🌟',
+        'message': 'I understand you\'re stressed. Let\'s take it one step at a time. Consider a short break or some light revision.',
+        'tip': 'Try the Pomodoro technique: 25 mins study, 5 mins break.',
+      },
+    };
+    
+    final feedback = fallbackMessages[mood] ?? {
+      'emoji': '✨',
+      'message': 'Thanks for sharing how you feel. Let\'s make today a productive day!',
+      'tip': 'Set small, achievable goals for your study session.',
+    };
+    
+    // Save mood to Firestore
+    FirebaseFirestore.instance
+        .collection('moods')
+        .doc(userId)
+        .collection('history')
+        .add({
+      'mood': mood,
+      'timestamp': FieldValue.serverTimestamp(),
+      'ai_feedback': feedback['message'],
+    });
+    
+    setState(() {
+      _moodFeedback = {...feedback, 'success': true};
+      _loadingFeedback = false;
+    });
   }
 
   List<Map<String, dynamic>> _getDefaultRituals() {

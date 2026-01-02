@@ -61,7 +61,7 @@ class _EmotionalIntelligenceWidgetState extends State<EmotionalIntelligenceWidge
     setState(() => _isAnalyzing = true);
 
     try {
-      // Call orchestrator for emotional analysis
+      // Call orchestrator for emotional analysis with timeout
       final response = await _apiService.orchestrateRequest(
         userId: widget.userId,
         action: 'emotional_check',
@@ -69,7 +69,7 @@ class _EmotionalIntelligenceWidgetState extends State<EmotionalIntelligenceWidge
         context: {
           'analyze_emotional_state': true,
         },
-      );
+      ).timeout(const Duration(seconds: 8));
 
       if (mounted && response['success'] == true) {
         final emotional = response['emotional_analysis'] ?? {};
@@ -82,28 +82,34 @@ class _EmotionalIntelligenceWidgetState extends State<EmotionalIntelligenceWidge
           _isAnalyzing = false;
         });
       } else {
-        // Fallback to mood-based feedback
-        final mood = await _apiService.getMoodFeedback(
-          userId: widget.userId,
-          mood: 'neutral',
-          streak: 0,
-        );
-
+        // Use default fallback
         if (mounted) {
           setState(() {
-            _aiMessage = mood['message'] ?? 'Stay focused!';
+            _aiMessage = _getDefaultMessage();
             _isAnalyzing = false;
           });
         }
       }
     } catch (e) {
+      // Timeout or error - use fallback immediately
       if (mounted) {
         setState(() {
-          _aiMessage = 'Keep pushing forward! 💪';
+          _aiMessage = _getDefaultMessage();
           _isAnalyzing = false;
         });
       }
     }
+  }
+  
+  String _getDefaultMessage() {
+    final messages = [
+      'Keep pushing forward! 💪',
+      'You\'re making progress, keep it up! 🌟',
+      'Stay focused, great things ahead! 🎯',
+      'Learning is a journey, enjoy it! 📚',
+      'Every step counts. Keep going! 🚀',
+    ];
+    return messages[DateTime.now().minute % messages.length];
   }
 
   EmotionalState _parseEmotionalState(String state) {

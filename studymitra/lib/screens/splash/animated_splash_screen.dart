@@ -231,234 +231,240 @@ class _AnimatedSplashScreenState extends State<AnimatedSplashScreen>
               },
             ),
 
-            // Main content
-            Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  // Animated logo with glow
-                  AnimatedBuilder(
-                    animation: Listenable.merge([
-                      _logoController,
-                      _glowController,
-                    ]),
-                    builder: (context, child) {
-                      return Opacity(
-                        opacity: _logoFade.value,
-                        child: Transform.scale(
-                          scale: _logoScale.value,
-                          child: Container(
-                            width: 140,
-                            height: 140,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF667eea).withOpacity(0.2),
-                              borderRadius: BorderRadius.circular(32),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFF667eea)
-                                      .withOpacity(0.3 * _glowPulse.value),
-                                  blurRadius: 40 * _glowPulse.value,
-                                  spreadRadius: 10 * _glowPulse.value,
+            // Main content - wrapped in SafeArea for better device compatibility
+            SafeArea(
+              child: Center(
+                child: SingleChildScrollView(
+                  physics: const ClampingScrollPhysics(),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Animated logo with glow
+                      AnimatedBuilder(
+                        animation: Listenable.merge([
+                          _logoController,
+                          _glowController,
+                        ]),
+                        builder: (context, child) {
+                          return Opacity(
+                            opacity: _logoFade.value,
+                            child: Transform.scale(
+                              scale: _logoScale.value,
+                              child: Container(
+                                width: 140,
+                                height: 140,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF667eea).withOpacity(0.2),
+                                  borderRadius: BorderRadius.circular(32),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: const Color(0xFF667eea)
+                                          .withOpacity(0.3 * _glowPulse.value),
+                                      blurRadius: 40 * _glowPulse.value,
+                                      spreadRadius: 10 * _glowPulse.value,
+                                    ),
+                                    BoxShadow(
+                                      color: const Color(0xFF764ba2)
+                                          .withOpacity(0.2 * _glowPulse.value),
+                                      blurRadius: 60 * _glowPulse.value,
+                                      spreadRadius: 5 * _glowPulse.value,
+                                    ),
+                                  ],
                                 ),
-                                BoxShadow(
-                                  color: const Color(0xFF764ba2)
-                                      .withOpacity(0.2 * _glowPulse.value),
-                                  blurRadius: 60 * _glowPulse.value,
-                                  spreadRadius: 5 * _glowPulse.value,
-                                ),
-                              ],
-                            ),
-                            child: const Center(
-                              child: Icon(
-                                Icons.school,
-                                size: 70,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-
-                  const SizedBox(height: 32),
-
-                  // AI badge with animation
-                  AnimatedBuilder(
-                    animation: Listenable.merge([
-                      _badgeController,
-                      _glowController,
-                    ]),
-                    builder: (context, child) {
-                      return Transform.scale(
-                        scale: _badgeScale.value,
-                        child: Opacity(
-                          opacity: _badgeFade.value,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 7,
-                            ),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  Colors.blue.shade400,
-                                  Colors.blue.shade600,
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(20),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.blue
-                                      .withOpacity(0.4 * _glowPulse.value),
-                                  blurRadius: 15 * _glowPulse.value,
-                                  spreadRadius: 3 * _glowPulse.value,
-                                ),
-                              ],
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.auto_awesome,
-                                  color: Colors.white,
-                                  size: 14,
-                                ),
-                                SizedBox(width: 4),
-                                Text(
-                                  'AI Powered',
-                                  style: TextStyle(
+                                child: const Center(
+                                  child: Icon(
+                                    Icons.school,
+                                    size: 70,
                                     color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+
+                      const SizedBox(height: 32),
+
+                      // AI badge with animation
+                      AnimatedBuilder(
+                        animation: Listenable.merge([
+                          _badgeController,
+                          _glowController,
+                        ]),
+                        builder: (context, child) {
+                          return Transform.scale(
+                            scale: _badgeScale.value,
+                            child: Opacity(
+                              opacity: _badgeFade.value,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      Colors.blue.shade400,
+                                      Colors.blue.shade600,
+                                    ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(20),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.blue
+                                          .withOpacity(0.4 * _glowPulse.value),
+                                      blurRadius: 15 * _glowPulse.value,
+                                      spreadRadius: 3 * _glowPulse.value,
+                                    ),
+                                  ],
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.auto_awesome,
+                                      color: Colors.white,
+                                      size: 14,
+                                    ),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'AI Powered',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 0.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+
+                      const SizedBox(height: 48),
+
+                      // App name with slide animation
+                      AnimatedBuilder(
+                        animation: _textController,
+                        builder: (context, child) {
+                          return SlideTransition(
+                            position: _textSlide,
+                            child: Opacity(
+                              opacity: _textFade.value,
+                              child: const Text(
+                                'StudyMitra',
+                                style: TextStyle(
+                                  fontSize: 42,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                  letterSpacing: 1.2,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      // Tagline with slide animation
+                      AnimatedBuilder(
+                        animation: _textController,
+                        builder: (context, child) {
+                          return SlideTransition(
+                            position: _taglineSlide,
+                            child: Opacity(
+                              opacity: _taglineFade.value,
+                              child: Text(
+                                'Study Smarter. Not Harder.',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  color: Colors.white.withOpacity(0.7),
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+
+                      const SizedBox(height: 80),
+
+                      // Progress bar with animation
+                      AnimatedBuilder(
+                        animation: _progressController,
+                        builder: (context, child) {
+                          return Opacity(
+                            opacity: _progressFade.value,
+                            child: Column(
+                              children: [
+                                // Loading text
+                                Text(
+                                  'Loading AI Agents...',
+                                  style: TextStyle(
+                                    color: Colors.white.withOpacity(0.6),
                                     fontSize: 12,
-                                    fontWeight: FontWeight.bold,
                                     letterSpacing: 0.5,
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-
-                  const SizedBox(height: 48),
-
-                  // App name with slide animation
-                  AnimatedBuilder(
-                    animation: _textController,
-                    builder: (context, child) {
-                      return SlideTransition(
-                        position: _textSlide,
-                        child: Opacity(
-                          opacity: _textFade.value,
-                          child: const Text(
-                            'StudyMitra',
-                            style: TextStyle(
-                              fontSize: 42,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                              letterSpacing: 1.2,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  // Tagline with slide animation
-                  AnimatedBuilder(
-                    animation: _textController,
-                    builder: (context, child) {
-                      return SlideTransition(
-                        position: _taglineSlide,
-                        child: Opacity(
-                          opacity: _taglineFade.value,
-                          child: Text(
-                            'Study Smarter. Not Harder.',
-                            style: TextStyle(
-                              fontSize: 16,
-                              color: Colors.white.withOpacity(0.7),
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-
-                  const SizedBox(height: 80),
-
-                  // Progress bar with animation
-                  AnimatedBuilder(
-                    animation: _progressController,
-                    builder: (context, child) {
-                      return Opacity(
-                        opacity: _progressFade.value,
-                        child: Column(
-                          children: [
-                            // Loading text
-                            Text(
-                              'Loading AI Agents...',
-                              style: TextStyle(
-                                color: Colors.white.withOpacity(0.6),
-                                fontSize: 12,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            
-                            // Progress bar
-                            Container(
-                              width: 200,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.2),
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                              child: FractionallySizedBox(
-                                alignment: Alignment.centerLeft,
-                                widthFactor: _progressValue.value,
-                                child: Container(
+                                const SizedBox(height: 12),
+                                
+                                // Progress bar
+                                Container(
+                                  width: 200,
+                                  height: 4,
                                   decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      colors: [
-                                        const Color(0xFF667eea),
-                                        const Color(0xFF764ba2),
-                                      ],
-                                    ),
+                                    color: Colors.white.withOpacity(0.2),
                                     borderRadius: BorderRadius.circular(2),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: const Color(0xFF667eea)
-                                            .withOpacity(0.5),
-                                        blurRadius: 8,
-                                        spreadRadius: 1,
+                                  ),
+                                  child: FractionallySizedBox(
+                                    alignment: Alignment.centerLeft,
+                                    widthFactor: _progressValue.value,
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        gradient: const LinearGradient(
+                                          colors: [
+                                            Color(0xFF667eea),
+                                            Color(0xFF764ba2),
+                                          ],
+                                        ),
+                                        borderRadius: BorderRadius.circular(2),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: const Color(0xFF667eea)
+                                                .withOpacity(0.5),
+                                            blurRadius: 8,
+                                            spreadRadius: 1,
+                                          ),
+                                        ],
                                       ),
-                                    ],
+                                    ),
                                   ),
                                 ),
-                              ),
+                                const SizedBox(height: 8),
+                                
+                                // Percentage text
+                                Text(
+                                  '${(_progressValue.value * 100).toInt()}%',
+                                  style: TextStyle(
+                                    color: Colors.white.withOpacity(0.5),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 8),
-                            
-                            // Percentage text
-                            Text(
-                              '${(_progressValue.value * 100).toInt()}%',
-                              style: TextStyle(
-                                color: Colors.white.withOpacity(0.5),
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
+                          );
+                        },
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ],

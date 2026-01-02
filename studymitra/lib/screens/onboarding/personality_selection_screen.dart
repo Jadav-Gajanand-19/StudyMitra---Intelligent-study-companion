@@ -81,27 +81,16 @@ class _PersonalitySelectionScreenState
     setState(() => _isLoading = true);
 
     try {
-      // TODO: Fix Firestore permissions and enable this later
-      // For now, skip Firestore and go directly to Dashboard
-      
-      /*
+      // Save user personality and exam selection to Firestore
       await FirebaseFirestore.instance
           .collection('users')
           .doc(widget.userId)
           .set({
-        'userId': widget.userId,
-        'name': widget.userName,
-        'email': widget.userEmail,
         'aiPersonality': _selectedPersonality,
         'examType': widget.selectedExam ?? 'General',
-        'subjects': [],
-        'createdAt': DateTime.now().toIso8601String(),
         'lastActive': DateTime.now().toIso8601String(),
+        'onboarding_completed': true,
       }, SetOptions(merge: true));
-      */
-
-      // Small delay to show selection registered
-      await Future.delayed(const Duration(milliseconds: 500));
 
       if (mounted) {
         // Navigate to dashboard

@@ -27,15 +27,33 @@ class _ExamPredictorScreenState extends State<ExamPredictorScreen> {
   bool _isGeneratingTest = false;
   Map<String, dynamic>? _predictions;
   
-  final List<String> _subjects = [
-    'Physics', 'Chemistry', 'Mathematics', 
-    'Biology', 'Computer Science'
-  ];
+  // Exam types with their valid subjects
+  final Map<String, List<String>> _examSubjects = {
+    'JEE Main': ['Physics', 'Chemistry', 'Mathematics'],
+    'JEE Advanced': ['Physics', 'Chemistry', 'Mathematics'],
+    'NEET': ['Physics', 'Chemistry', 'Biology'],
+    'GATE': ['Physics', 'Chemistry', 'Mathematics', 'Computer Science'],
+    'SAT': ['Mathematics', 'Reading', 'Writing'],
+    'ACT': ['Mathematics', 'Science', 'English', 'Reading'],
+    'CBSE 12th': ['Physics', 'Chemistry', 'Mathematics', 'Biology', 'Computer Science'],
+    'ISC 12th': ['Physics', 'Chemistry', 'Mathematics', 'Biology', 'Computer Science'],
+    'General': ['Physics', 'Chemistry', 'Mathematics', 'Biology', 'Computer Science'],
+  };
   
-  final List<String> _examTypes = [
-    'JEE Main', 'JEE Advanced', 'NEET', 
-    'GATE', 'SAT', 'ACT', 'General'
-  ];
+  List<String> get _examTypes => _examSubjects.keys.toList();
+  
+  List<String> get _availableSubjects => _examSubjects[_selectedExamType] ?? ['Physics', 'Chemistry'];
+  
+  void _onExamTypeChanged(String newExamType) {
+    setState(() {
+      _selectedExamType = newExamType;
+      // Reset subject to first available if current is not valid
+      if (!_availableSubjects.contains(_selectedSubject)) {
+        _selectedSubject = _availableSubjects.first;
+      }
+      _predictions = null; // Clear previous predictions
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -142,26 +160,96 @@ class _ExamPredictorScreenState extends State<ExamPredictorScreen> {
           ),
           const SizedBox(height: 20),
           
-          // Subject selector
-          const Text(
-            'Subject',
-            style: TextStyle(color: Colors.white70, fontSize: 14),
+          // Step 1: Exam type selector (First)
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF667eea).withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text('1', style: TextStyle(color: Color(0xFF667eea), fontWeight: FontWeight.bold)),
+              ),
+              const SizedBox(width: 12),
+              const Text(
+                'Exam Type',
+                style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.05),
+              color: Colors.white.withOpacity(0.08),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.white.withOpacity(0.1)),
+              border: Border.all(color: const Color(0xFF667eea).withOpacity(0.3)),
+            ),
+            child: DropdownButton<String>(
+              value: _selectedExamType,
+              isExpanded: true,
+              dropdownColor: const Color(0xFF16213e),
+              style: const TextStyle(color: Colors.white, fontSize: 16),
+              underline: const SizedBox(),
+              icon: const Icon(Icons.arrow_drop_down, color: Color(0xFF667eea)),
+              items: _examTypes.map((exam) {
+                return DropdownMenuItem(
+                  value: exam,
+                  child: Text(exam),
+                );
+              }).toList(),
+              onChanged: (value) => _onExamTypeChanged(value!),
+            ),
+          ),
+          
+          const SizedBox(height: 24),
+          
+          // Step 2: Subject selector (filtered by exam type)
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF4ecdc4).withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text('2', style: TextStyle(color: Color(0xFF4ecdc4), fontWeight: FontWeight.bold)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Subject',
+                      style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      'Subjects for $_selectedExamType',
+                      style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFF4ecdc4).withOpacity(0.3)),
             ),
             child: DropdownButton<String>(
               value: _selectedSubject,
               isExpanded: true,
               dropdownColor: const Color(0xFF16213e),
-              style: const TextStyle(color: Colors.white),
+              style: const TextStyle(color: Colors.white, fontSize: 16),
               underline: const SizedBox(),
-              items: _subjects.map((subject) {
+              icon: const Icon(Icons.arrow_drop_down, color: Color(0xFF4ecdc4)),
+              items: _availableSubjects.map((subject) {
                 return DropdownMenuItem(
                   value: subject,
                   child: Text(subject),
@@ -169,39 +257,6 @@ class _ExamPredictorScreenState extends State<ExamPredictorScreen> {
               }).toList(),
               onChanged: (value) {
                 setState(() => _selectedSubject = value!);
-              },
-            ),
-          ),
-          
-          const SizedBox(height: 16),
-          
-          // Exam type selector
-          const Text(
-            'Exam Type (Optional)',
-            style: TextStyle(color: Colors.white70, fontSize: 14),
-          ),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.05),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.white.withOpacity(0.1)),
-            ),
-            child: DropdownButton<String>(
-              value: _selectedExamType,
-              isExpanded: true,
-              dropdownColor: const Color(0xFF16213e),
-              style: const TextStyle(color: Colors.white),
-              underline: const SizedBox(),
-              items: _examTypes.map((exam) {
-                return DropdownMenuItem(
-                  value: exam,
-                  child: Text(exam),
-                );
-              }).toList(),
-              onChanged: (value) {
-                setState(() => _selectedExamType = value!);
               },
             ),
           ),
@@ -287,7 +342,7 @@ class _ExamPredictorScreenState extends State<ExamPredictorScreen> {
 
   Widget _buildPredictionsCard() {
     final predictions = List<Map<String, dynamic>>.from(
-      _predictions?['predicted_topics'] ?? []
+      _predictions?['predictions'] ?? []
     );
 
     return Container(
@@ -302,15 +357,30 @@ class _ExamPredictorScreenState extends State<ExamPredictorScreen> {
         children: [
           Row(
             children: [
-              const Icon(Icons.trending_up, color: Color(0xFFffd93d)),
+              const Icon(Icons.psychology, color: Color(0xFFffd93d)),
               const SizedBox(width: 12),
-              const Text(
-                'Predicted Topics',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+              const Expanded(
+                child: Text(
+                  'Predicted Questions',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
+              ),
+              IconButton(
+                icon: _isAnalyzing 
+                    ? const SizedBox(
+                        width: 20, height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFffd93d)),
+                      )
+                    : const Icon(Icons.refresh, color: Color(0xFFffd93d)),
+                onPressed: _isAnalyzing ? null : () {
+                  final authService = Provider.of<AuthService>(context, listen: false);
+                  _analyzePredictions(authService.currentUser?.uid ?? 'demo_user');
+                },
+                tooltip: 'Refresh Predictions',
               ),
             ],
           ),
@@ -322,69 +392,117 @@ class _ExamPredictorScreenState extends State<ExamPredictorScreen> {
               style: TextStyle(color: Colors.white70),
             )
           else
-            ...predictions.map((topic) => _buildTopicCard(topic)),
+            ...predictions.map((question) => _buildQuestionCard(question)),
         ],
       ),
     );
   }
 
-  Widget _buildTopicCard(Map<String, dynamic> topic) {
-    final topicName = topic['topic'] ?? 'Unknown';
-    final probability = topic['probability'] ?? 0.5;
-    final importance = topic['importance'] ?? 'Medium';
+  Widget _buildQuestionCard(Map<String, dynamic> questionData) {
+    final questionText = questionData['question'] ?? 'Unknown Question';
+    final topic = questionData['topic'] ?? 'General';
+    final probability = questionData['probability'] ?? 0.5;
+    final importance = questionData['importance'] ?? 'medium';
+    final sourceExams = List<String>.from(questionData['source_exams'] ?? []);
     
-    Color importanceColor = importance == 'High' 
+    Color importanceColor = importance.toLowerCase() == 'high' 
         ? const Color(0xFFff6b6b)
-        : importance == 'Medium'
+        : importance.toLowerCase() == 'medium'
             ? const Color(0xFFffd93d)
             : const Color(0xFF4ecdc4);
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white.withOpacity(0.03),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: importanceColor.withOpacity(0.3)),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  topicName,
+          // Header: Topic and Probability
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  topic,
                   style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    color: Colors.white70,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
-                const SizedBox(height: 8),
-                LinearProgressIndicator(
-                  value: probability,
-                  backgroundColor: Colors.white.withOpacity(0.1),
-                  valueColor: AlwaysStoppedAnimation(importanceColor),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: importanceColor.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: importanceColor.withOpacity(0.3)),
                 ),
-              ],
+                child: Row(
+                  children: [
+                    Icon(Icons.auto_graph, size: 14, color: importanceColor),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${(probability * 100).toInt()}% likely',
+                      style: TextStyle(
+                        color: importanceColor,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          
+          // Question Text
+          Text(
+            questionText,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              height: 1.4,
             ),
           ),
-          const SizedBox(width: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: importanceColor.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              '${(probability * 100).toInt()}%',
-              style: TextStyle(
-                color: importanceColor,
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
+          const SizedBox(height: 12),
+          
+          // Footer: Source and Importance
+          Row(
+            children: [
+              if (sourceExams.isNotEmpty) ...[
+                Icon(Icons.history, size: 14, color: Colors.white.withOpacity(0.5)),
+                const SizedBox(width: 4),
+                Text(
+                  'Seen in: ${sourceExams.first}',
+                  style: TextStyle(
+                    color: Colors.white.withOpacity(0.5),
+                    fontSize: 12,
+                  ),
+                ),
+                const Spacer(),
+              ],
+              Text(
+                'High Priority',
+                style: TextStyle(
+                  color: importanceColor,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
+            ],
           ),
         ],
       ),
@@ -443,13 +561,20 @@ class _ExamPredictorScreenState extends State<ExamPredictorScreen> {
         setState(() => _isGeneratingTest = false);
         
         if (response['success'] == true) {
+          // Get the generated questions
+          final List<Map<String, dynamic>> mockQuestions = 
+              List<Map<String, dynamic>>.from(response['mock_test'] ?? []);
+
           // Navigate to quiz screen with generated questions
           Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => QuizTakingScreen(
                 subject: _selectedSubject,
                 topic: '$_selectedExamType Mock Test',
-                totalQuestions: response['total_questions'] ?? 10,
+                totalQuestions: mockQuestions.length > 0 
+                    ? mockQuestions.length 
+                    : (response['total_questions'] ?? 10),
+                initialQuestions: mockQuestions,
               ),
             ),
           );

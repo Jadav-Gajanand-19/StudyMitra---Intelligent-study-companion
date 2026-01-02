@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
+import 'ai/json_manager.dart';
 
 /// API Service - Communicates with StudyMitra Pro Advanced Backend
 /// 
@@ -27,12 +28,22 @@ class ApiService {
   // For Android Emulator: use 10.0.2.2 instead of localhost
   // For physical device: use your computer's IP address
   // For production: use deployed Cloud Run URL
-  static const String baseUrl = kIsWeb
-      ? 'http://localhost:8000'  // Web (Chrome) - Advanced 15-agent backend
-      : 'http://10.0.2.2:8000';  // Android Emulator - Advanced 15-agent backend
+  // PRODUCTION: Your Render deployment URL
+  static const String _renderUrl = 'https://studymitra-agents-prod.onrender.com';
+  static const bool _useRender = true;  // ✅ Using Render in production
+  
+  static String get baseUrl {
+    if (_useRender) return _renderUrl;
+    return kIsWeb
+        ? 'http://localhost:8000'  // Web (Chrome) - local development
+        : 'http://10.0.2.2:8000';  // Android Emulator - local development
+  }
   
   // Timeout duration for all requests
   static const Duration timeout = Duration(seconds: 30);
+  
+  // JsonManager instance for AI context
+  final JsonManager _jsonManager = JsonManager();
   
   // ========== PLANNER AGENT ==========
   
@@ -42,10 +53,14 @@ class ApiService {
   /// - subjects: List of subjects to include
   /// - examDates: Map of subject -> exam date (YYYY-MM-DD)
   /// - userId: Current user ID
+  /// - dailyHours: Available study hours per day (2-10)
+  /// - preferredSlots: Preferred time slots (morning, afternoon, evening, night)
   Future<Map<String, dynamic>> createStudyPlan({
     required List<String> subjects,
     required Map<String, String> examDates,
     required String userId,
+    int dailyHours = 4,
+    List<String>? preferredSlots,
   }) async {
     try {
       final response = await http
@@ -56,9 +71,11 @@ class ApiService {
               'subjects': subjects,
               'exam_dates': examDates,
               'user_id': userId,
+              'daily_hours': dailyHours,
+              'preferred_slots': preferredSlots ?? ['morning', 'evening'],
             }),
           )
-          .timeout(timeout);
+          .timeout(const Duration(seconds: 30));
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
@@ -89,13 +106,16 @@ class ApiService {
     String? fileSessionId,
   }) async {
     try {
+      // Get agent-specific context slice
+      final agentContext = _jsonManager.getAgentContext('tutor_agent');
+      
       final response = await http
           .post(
             Uri.parse('$baseUrl/api/tutor/ask'),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({
               'question': question,
-              'context': context,
+              'context': {...agentContext, 'additional': context},
               'user_id': userId,
               if (fileSessionId != null) 'file_session_id': fileSessionId,
             }),
@@ -103,7 +123,12 @@ class ApiService {
           .timeout(timeout);
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body);
+        final result = jsonDecode(response.body);
+        // Merge memory updates from agent
+        if (result['memory_updates'] != null) {
+          _jsonManager.mergeMemoryUpdates('tutor_agent', result['memory_updates']);
+        }
+        return result;
       } else {
         return {'success': false, 'error': 'Server error'};
       }
@@ -162,13 +187,20 @@ class ApiService {
   /// - topic: Specific topic (e.g., "Newton's Laws")
   /// - numQuestions: Number of questions (3-10)
   /// - difficulty: "easy", "medium", or "hard"
+  /// - fromSchedule: If true, uses today's topics from planner schedule
+  /// - userId: User ID for schedule-based generation
   Future<Map<String, dynamic>> generateQuiz({
     required String subject,
     required String topic,
     int numQuestions = 5,
     String difficulty = 'medium',
+    bool fromSchedule = false,
+    String userId = '',
   }) async {
     try {
+      // Get assessment-specific context slice
+      final agentContext = _jsonManager.getAgentContext('assessment_agent');
+      
       final response = await http
           .post(
             Uri.parse('$baseUrl/api/assessment/generate-quiz'),
@@ -178,14 +210,22 @@ class ApiService {
               'topic': topic,
               'num_questions': numQuestions,
               'difficulty': difficulty,
+              'from_schedule': fromSchedule,
+              'user_id': userId,
+              'context': agentContext,
             }),
           )
-          .timeout(timeout);
+          .timeout(const Duration(seconds: 35)); // Increased for Gemini LLM
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body);
+        final result = jsonDecode(response.body);
+        // Merge memory updates from agent
+        if (result['memory_updates'] != null) {
+          _jsonManager.mergeMemoryUpdates('assessment_agent', result['memory_updates']);
+        }
+        return result;
       } else {
-        return {'success': false, 'error': 'Server error'};
+        return {'success': false, 'error': 'Server error: ${response.statusCode}'};
       }
     } catch (e) {
       return {'success': false, 'error': 'Connection error: $e'};
@@ -513,8 +553,8 @@ class ApiService {
         body: jsonEncode({
           'user_id': userId,
           'subject': subject,
-          'num_questions': numQuestions,
-          'action': 'mock_test',
+          'num_predictions': numQuestions,
+          'generate_mock_test': true,
         }),
       ).timeout(timeout);
 
@@ -561,23 +601,39 @@ class ApiService {
   
   // ========== SUPPORT AGENTS ==========
   
-  /// Analyze concept gaps
+  /// Analyze concept gaps with wrong answer data for Gemini analysis
   Future<Map<String, dynamic>> analyzeConceptGaps({
     required String userId,
-    required String subject,
+    String? subject,
+    List<Map<String, dynamic>>? wrongAnswers,
   }) async {
     try {
+      // Get concept gap context slice
+      final agentContext = _jsonManager.getAgentContext('concept_gap_agent');
+      
+      final body = <String, dynamic>{
+        'user_id': userId,
+        'context': agentContext,
+      };
+      if (subject != null && subject.isNotEmpty) {
+        body['subject'] = subject;
+      }
+      if (wrongAnswers != null && wrongAnswers.isNotEmpty) {
+        body['wrong_answers'] = wrongAnswers;
+      }
+      
       final response = await http.post(
         Uri.parse('$baseUrl/support/analyze-gaps'),
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'user_id': userId,
-          'subject': subject,
-        }),
-      ).timeout(timeout);
+        body: jsonEncode(body),
+      ).timeout(const Duration(seconds: 30)); // Increased for Gemini
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body);
+        final result = jsonDecode(response.body);
+        if (result['memory_updates'] != null) {
+          _jsonManager.mergeMemoryUpdates('concept_gap_agent', result['memory_updates']);
+        }
+        return result;
       } else {
         return {'success': false};
       }
@@ -607,19 +663,53 @@ class ApiService {
     }
   }
   
+  /// Get progress analytics
+  Future<Map<String, dynamic>> getProgress({
+    required String userId,
+    String period = 'weekly',
+  }) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/progress/$userId?period=$period&include_recommendations=true'),
+        headers: {'Content-Type': 'application/json'},
+      ).timeout(timeout);
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else {
+        return {'success': false, 'message': 'Failed to load progress'};
+      }
+    } catch (e) {
+      return {'success': false, 'error': '$e'};
+    }
+  }
+
   /// Check burnout risk
   Future<Map<String, dynamic>> checkBurnoutRisk({
     required String userId,
   }) async {
     try {
+      // Get burnout prevention context slice
+      final agentContext = _jsonManager.getAgentContext('burnout_prevention_agent');
+      
       final response = await http.post(
         Uri.parse('$baseUrl/support/check-burnout'),
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'user_id': userId}),
+        body: jsonEncode({
+          'user_id': userId,
+          'context': agentContext,
+        }),
       ).timeout(timeout);
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body);
+        final result = jsonDecode(response.body);
+        // Update behavioral traits with burnout risk
+        if (result['risk_score'] != null) {
+          _jsonManager.updateBehavioralTraits({
+            'burnout_risk': result['risk_score'],
+          });
+        }
+        return result;
       } else {
         return {'success': false};
       }
@@ -756,6 +846,30 @@ class ApiService {
         print('❌ Backend unreachable: $e');
       }
       return false;
+    }
+  }
+  // ========== YOUTUBE SEARCH ==========
+  
+  /// Search for the best YouTube video for a topic
+  /// 
+  /// Returns direct video URL if YouTube API key is configured,
+  /// otherwise returns search URL sorted by view count.
+  Future<Map<String, dynamic>> searchYouTubeVideo({
+    required String subject,
+    required String topic,
+  }) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/youtube/search?subject=${Uri.encodeComponent(subject)}&topic=${Uri.encodeComponent(topic)}'),
+      ).timeout(const Duration(seconds: 10));
+      
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      }
+      
+      return {'success': false, 'error': 'HTTP ${response.statusCode}'};
+    } catch (e) {
+      return {'success': false, 'error': '$e'};
     }
   }
 }
